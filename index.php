@@ -315,6 +315,22 @@ input::placeholder,textarea::placeholder{color:#6b7688}
 .go:disabled{background:rgba(255,255,255,.08);box-shadow:none;color:#7d8799;cursor:not-allowed}
 .err{color:#ff9b8a;min-height:22px;margin-top:10px;font-size:14px;text-align:center}
 .thanks{text-align:center;padding:48px 20px}
+/* starter page */
+.start{text-align:center;padding:clamp(36px,6vw,64px) clamp(24px,5vw,56px)}
+.start .ftitle{font-size:clamp(30px,5vw,48px)}
+.start .sub{font-size:18px;max-width:520px;margin:14px auto 0}
+.smile{display:flex;justify-content:center;gap:clamp(6px,2vw,14px);margin:30px 0 6px}
+.smile svg{width:clamp(38px,8vw,56px);height:auto;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35));animation:bob 3.2s ease-in-out infinite}
+.smile svg:nth-child(2){animation-delay:.15s}.smile svg:nth-child(3){animation-delay:.3s}.smile svg:nth-child(4){animation-delay:.45s}.smile svg:nth-child(5){animation-delay:.6s}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.startbtn{margin:30px auto 0;width:min(360px,100%);min-height:72px;font-size:22px;border-radius:20px;animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 14px 34px rgba(30,167,228,.35),0 0 0 0 rgba(30,167,228,.45)}50%{box-shadow:0 14px 34px rgba(30,167,228,.35),0 0 0 14px rgba(30,167,228,0)}}
+.startmeta{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:22px;font-size:14px;color:var(--mute)}
+.startmeta span{display:inline-flex;align-items:center;gap:6px}
+.startmeta svg{width:16px;height:16px;color:var(--accent)}
+.back{background:none;border:0;color:var(--mute);font-size:14px;padding:8px 4px;min-height:44px;display:inline-flex;align-items:center;gap:6px;margin:-8px 0 8px}
+.back:hover{color:var(--ink)}
+.back svg{width:16px;height:16px}
 .thanks svg{width:110px;height:110px;filter:drop-shadow(0 14px 30px rgba(0,0,0,.4))}
 .thanks h1{margin-top:18px;font-size:clamp(30px,4.5vw,42px);font-weight:800;letter-spacing:-.02em}
 .thanks .sub{margin-top:8px}
@@ -392,7 +408,19 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <main id="kiosk">
   <div class="logo"><img src="logo.png" alt="Axonect, an Axiata company"></div>
-  <section class="card k" id="formCard">
+  <section class="card k start" id="startCard">
+    <span class="eyebrow">Employee Feedback</span>
+    <h1 class="ftitle"><b>AXONECT</b> User Satisfaction</h1>
+    <p class="sub">How was your experience today? Share quick feedback to help us improve.</p>
+    <div class="smile" id="startFaces" aria-hidden="true"></div>
+    <button class="go startbtn" id="startBtn" type="button"><span>Start</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    <div class="startmeta">
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Under 1 minute</span>
+      <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>3 quick steps</span>
+    </div>
+  </section>
+  <section class="card k" id="formCard" hidden>
+    <button class="back" id="backBtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Back</button>
     <header class="khead">
       <span class="eyebrow">Employee Feedback</span>
       <h1 class="ftitle"><b>AXONECT</b> User Satisfaction Form</h1>
@@ -589,8 +617,23 @@ function thank(v){
   const bar=$('thanks').querySelector('.bar i');bar.style.animation='none';void bar.offsetWidth;bar.style.animation='';
   clearTimeout(thank.t);thank.t=setTimeout(reset,5000);
 }
-function reset(){$('f').reset();rating=0;for(const x of $('faces').children)x.setAttribute('aria-pressed','false');$('err').textContent='';$('thanks').hidden=true;$('formCard').hidden=false;upd()}
+function reset(){$('f').reset();rating=0;for(const x of $('faces').children)x.setAttribute('aria-pressed','false');$('err').textContent='';$('thanks').hidden=true;showStart();upd()}
 $('thanks').addEventListener('click',reset);
+
+/* starter page */
+$('startFaces').innerHTML=R.slice().reverse().map(face).join('');
+const IDLE_MS=120000; // return to the starter page after 2 minutes without input
+function showStart(){clearTimeout(idleT);$('formCard').hidden=true;$('startCard').hidden=false}
+function startForm(){
+  if(!myLoc){pendingStart=true;openLoc();return}
+  pendingStart=false;$('startCard').hidden=true;$('formCard').hidden=false;bumpIdle();
+  scrollTo({top:0});setTimeout(()=>$('nm').focus(),50);
+}
+let idleT=0,pendingStart=false;
+function bumpIdle(){clearTimeout(idleT);if(!$('formCard').hidden)idleT=setTimeout(()=>{$('f').reset();rating=0;for(const x of $('faces').children)x.setAttribute('aria-pressed','false');$('err').textContent='';upd();showStart()},IDLE_MS)}
+$('startBtn').addEventListener('click',startForm);
+$('backBtn').addEventListener('click',()=>{$('f').reset();rating=0;for(const x of $('faces').children)x.setAttribute('aria-pressed','false');$('err').textContent='';upd();showStart()});
+for(const ev of ['input','click','keydown','touchstart'])$('formCard').addEventListener(ev,bumpIdle,{passive:true});
 
 /* location dialog */
 function openLoc(){
@@ -601,10 +644,11 @@ function openLoc(){
 }
 $('locSel').addEventListener('change',()=>{$('locFree').hidden=$('locSel').value!=='__new'});
 $('locPill').addEventListener('click',openLoc);$('locPill').style.cursor='pointer';
-$('locCancel').addEventListener('click',()=>$('locDlg').close());
+$('locCancel').addEventListener('click',()=>{pendingStart=false;$('locDlg').close()});
 $('locSave').addEventListener('click',()=>{
   const v=$('locSel').value==='__new'?$('locFree').value.trim():$('locSel').value;
   if(!v)return;myLoc=v.slice(0,50);store.set('us_loc',myLoc);showLoc();$('locDlg').close();$('err').textContent='';
+  if(pendingStart)startForm();
 });
 
 /* ---------- views ---------- */
