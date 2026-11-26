@@ -126,6 +126,10 @@ function handle_api(string $action): void
             if ($rec['name'] === '' || $rec['emp_id'] === '' || $rec['dept'] === '' || $rec['loc'] === '' || $rec['rating'] < 1 || $rec['rating'] > 5) {
                 json_out(['error' => 'invalid_argument'], 400);
             }
+            // Poor (2) and Very Poor (1) ratings must explain why.
+            if ($rec['rating'] <= 2 && $rec['remarks'] === '') {
+                json_out(['error' => 'remarks_required'], 400);
+            }
             // Offline-queued ratings keep their original time; anything implausible gets "now".
             $now = now_ms();
             if ($rec['ts'] < $now - 30 * 86400000 || $rec['ts'] > $now + 300000) $rec['ts'] = $now;
@@ -280,6 +284,8 @@ dialog{background:rgba(20,30,45,.7)!important;-webkit-backdrop-filter:blur(24px)
 .num{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-weight:800;font-size:14px;box-shadow:0 6px 16px rgba(30,167,228,.35)}
 .sh h2{font-size:17px;font-weight:700;letter-spacing:-.01em}
 .sh .opt{margin-left:auto;font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.sh .opt.req{color:#ffb4a6;border-color:rgba(242,118,46,.6);background:rgba(242,118,46,.12);font-weight:600}
+textarea.need{border-color:rgba(242,118,46,.7);box-shadow:0 0 0 4px rgba(242,118,46,.15)}
 .fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 label{display:block;font-weight:600;font-size:13px;color:var(--mute);margin-bottom:8px}
 label i{color:var(--accent);font-style:normal}
@@ -402,12 +408,12 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         </div>
       </div>
       <div class="step">
-        <div class="sh"><span class="num">2</span><h2><label for="rem" style="all:unset">Remarks</label></h2><span class="opt">Optional</span></div>
-        <textarea id="rem" maxlength="500" placeholder="Tell us more about your experience…"></textarea>
+        <div class="sh"><span class="num">2</span><h2>Your rating <i style="color:var(--accent);font-style:normal">*</i></h2></div>
+        <div class="faces" id="faces" role="group" aria-label="Rating"></div>
       </div>
       <div class="step">
-        <div class="sh"><span class="num">3</span><h2>Your rating <i style="color:var(--accent);font-style:normal">*</i></h2></div>
-        <div class="faces" id="faces" role="group" aria-label="Rating"></div>
+        <div class="sh"><span class="num">3</span><h2><label for="rem" style="all:unset">Remarks</label></h2><span class="opt" id="remTag">Optional</span></div>
+        <textarea id="rem" maxlength="500" placeholder="Tell us more about your experience…"></textarea>
       </div>
       <button class="go" id="go" type="submit" disabled><span>Submit feedback</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       <div class="err" id="err" role="alert"></div>
@@ -532,10 +538,22 @@ const queue=(()=>{try{const q=JSON.parse(store.get('us_queue')||'[]');return Arr
 
 /* ---------- kiosk ---------- */
 $('faces').innerHTML=R.map(r=>`<button type="button" class="face" style="--c:${r.c}" data-v="${r.v}" aria-pressed="false">${face(r)}<span>${r.t}</span></button>`).join('');
-const valid=()=>$('nm').value.trim()&&$('eid').value.trim()&&$('dep').value.trim()&&rating;
-const upd=()=>{$('go').disabled=!valid()||busy};
-$('faces').addEventListener('click',e=>{const b=e.target.closest('.face');if(!b)return;rating=+b.dataset.v;for(const x of $('faces').children)x.setAttribute('aria-pressed',x===b);$('err').textContent='';upd()});
-$('nm').addEventListener('input',upd);$('eid').addEventListener('input',upd);$('dep').addEventListener('input',upd);
+const REM_PH=$('rem').placeholder;
+const remNeeded=()=>rating>0&&rating<=2;              // Poor or Very Poor
+const remMissing=()=>remNeeded()&&!$('rem').value.trim();
+const valid=()=>$('nm').value.trim()&&$('eid').value.trim()&&$('dep').value.trim()&&rating&&!remMissing();
+const upd=()=>{
+  $('go').disabled=!valid()||busy;
+  const need=remNeeded(),miss=remMissing();
+  $('remTag').textContent=need?'Required':'Optional';$('remTag').classList.toggle('req',need);
+  $('rem').required=need;$('rem').setAttribute('aria-required',need);
+  $('rem').placeholder=need?'Please tell us what went wrong so we can fix it…':REM_PH;
+  $('rem').classList.toggle('need',miss);
+  if(miss)$('err').textContent='Please add a remark explaining your '+byV(rating).t+' rating.';
+  else if($('err').textContent.startsWith('Please add a remark'))$('err').textContent='';
+};
+$('faces').addEventListener('click',e=>{const b=e.target.closest('.face');if(!b)return;rating=+b.dataset.v;for(const x of $('faces').children)x.setAttribute('aria-pressed',x===b);$('err').textContent='';upd();if(remMissing())$('rem').focus({preventScroll:false})});
+$('nm').addEventListener('input',upd);$('eid').addEventListener('input',upd);$('dep').addEventListener('input',upd);$('rem').addEventListener('input',upd);
 function showLoc(){$('locName').textContent=myLoc||'Not set'}
 showLoc();
 
@@ -552,6 +570,7 @@ async function flush(){
 }
 $('f').addEventListener('submit',async e=>{
   e.preventDefault();
+  if(remMissing()){upd();$('rem').focus();return}
   if(!valid()){$('err').textContent='Please fill in your name, employee ID, department and choose a face.';return}
   if(!myLoc){openLoc();$('err').textContent='Please set this tablet\'s location first.';return}
   busy=true;upd();
